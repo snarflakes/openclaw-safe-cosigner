@@ -60,7 +60,7 @@ export function buildTxSummary(tx) {
   const flags = [];
   const op = OPERATION_NAMES[tx.operation] ?? `operation ${tx.operation}`;
   if (tx.operation === 1) {
-    flags.push("DELEGATECALL — code executes AS this Safe; verify the target contract explicitly");
+    flags.push("DELEGATECALL: code runs AS Safe — verify target");
   }
   const dataHex = (tx.data && tx.data !== "0x") ? tx.data : "0x";
   const dataBytes = dataHex === "0x" ? 0 : (dataHex.length - 2) / 2;
@@ -102,11 +102,11 @@ export function buildTxSummary(tx) {
         } catch {
           decoded.params = null;
           decodeComplete = false;
-          flags.push("recognized calldata FAILED TO DECODE — review raw calldata before approving");
+          flags.push("calldata FAILED TO DECODE — raw bytes in card review");
         }
       } else {
         decodeComplete = false;
-        flags.push("recognized calldata has no argument decoder — review raw calldata before approving");
+        flags.push("no argument decoder — raw bytes review");
       }
       if (known.authority) {
         flags.push("AUTHORITY-CHANGING: modifies Safe configuration (owners / threshold / guard / modules / handler)");
@@ -115,14 +115,18 @@ export function buildTxSummary(tx) {
         }
       }
     } else {
-      decoded = { selector, label: `UNKNOWN selector ${selector}`, params: null };
-      flags.push("calldata selector UNKNOWN — NOT FULLY DECODED, review raw calldata before approving");
+      decoded = { selector, label: `UNKNOWN selector`, params: null };
+      // Card shows "Calldata: UNKNOWN selector 0x…" + "Decode: INCOMPLETE" — the
+      // selector is already on the card; a third line saying the same thing
+      // costs 47 of the hard 512-char budget (upstream exec-approval limit).
     }
   }
   if (BigInt(tx.safeTxGas ?? 0) !== 0n || BigInt(tx.baseGas ?? 0) !== 0n || BigInt(tx.gasPrice ?? 0) !== 0n ||
       (tx.refundReceiver && tx.refundReceiver !== ZERO_ADDRESS)) {
-    flags.push(`⚠ GAS-REFUND DRAIN VECTOR: signature pays refund in ${tx.gasToken === ZERO_ADDRESS ? 'Native ETH (Safe ETH balance)' : `token ${tx.gasToken} (Safe token balance)`} to refundReceiver ${tx.refundReceiver} at gasPrice ${tx.gasPrice} — verify refundReceiver is YOURS or a trusted payout address, since a malicious receiver drains the Safe token balance without an on-chain call.`);
-    flags.push(`refund detail: safeTxGas=${tx.safeTxGas}, baseGas=${tx.baseGas}, gasPrice=${tx.gasPrice}, refundToken(gasToken)=${tx.gasToken}, refundReceiver=${tx.refundReceiver}`);
+    const short = (a) => `${a.slice(0, 6)}…${a.slice(-6)}`;
+    const tokenName = tx.gasToken === ZERO_ADDRESS ? 'ETH' : short(tx.gasToken);
+    const stxB = (tx.safeTxGas != 0 || tx.baseGas != 0) ? `, safeTxGas=${tx.safeTxGas} baseGas=${tx.baseGas}` : '';
+    flags.push(`DRAIN RISK: refund ${tokenName}→${short(tx.refundReceiver)} @GP ${tx.gasPrice}${stxB}; verify receiver`);
   }
   if (!ethers.isAddress(tx.to)) {
     throw new SafeValidationError("invalid-recipient", `recipient ${tx.to} is not an address`);
