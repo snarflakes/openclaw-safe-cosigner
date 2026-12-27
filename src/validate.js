@@ -56,7 +56,7 @@ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
  * reader must see before approving: delegatecall execution, unknown
  * calldata, nonzero gas refunds.
  */
-export function buildTxSummary(tx) {
+export function buildTxSummary(tx, safeAddress = null) {
   const flags = [];
   const op = OPERATION_NAMES[tx.operation] ?? `operation ${tx.operation}`;
   if (tx.operation === 1) {
@@ -127,6 +127,12 @@ export function buildTxSummary(tx) {
       // selector is already on the card; a third line saying the same thing
       // costs 47 of the hard 512-char budget (upstream exec-approval limit).
     }
+  }
+  // SELF-CALL ANNOTATION: tx pointing at the Safe itself is always
+  // authority-relevant (guard/module/handler/nested exec live there) and rare in
+  // legitimate flow — one identity check, zero decoding.
+  if (tx.to && safeAddress && tx.to.toLowerCase() === safeAddress.toLowerCase()) {
+    flags.push("SELF-CALL: tx points at the Safe itself — authority ops (guard/module/handler) expected; verify this is intended");
   }
   if (BigInt(tx.safeTxGas ?? 0) !== 0n || BigInt(tx.baseGas ?? 0) !== 0n || BigInt(tx.gasPrice ?? 0) !== 0n ||
       (tx.refundReceiver && tx.refundReceiver !== ZERO_ADDRESS)) {
@@ -254,7 +260,7 @@ export async function validateProposal({ network, safeTxHash, serviceUrl, rpcUrl
 
   let txSummary;
   try {
-    txSummary = buildTxSummary(tx);
+    txSummary = buildTxSummary(tx, safeAddress);
   } catch (err) {
     if (err instanceof SafeValidationError) throw err;
     throw new SafeValidationError("summary-failed", String(err?.message ?? err).slice(0, 120));
