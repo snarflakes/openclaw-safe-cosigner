@@ -265,16 +265,37 @@ export default definePluginEntry({
           });
         } catch (err) {
           const reason = err instanceof SafeValidationError ? err.reason : "exception";
-          stateStore.update(requestId, {
+          // Expected-state transition: a late validation failure must not
+          // overwrite a terminal state (cancelled/expired) resolved meanwhile.
+          const failedState = await stateStore.updateIfState(requestId, "validating", {
             state: "validation_failed",
             error: { reason, message: String(err?.message ?? "").slice(0, 300) },
           });
+          if (!failedState) {
+            const cur = stateStore.get(requestId);
+            const curState = cur?.state ?? "unknown";
+            throw new Error(
+              `Validation failed after terminal state (${curState}) — request unchanged, signing stays blocked.\nReason: ${reason}\n${err?.message ?? ""}`.trim(),
+            );
+          }
           throw new Error(
             `Validation failed — signing is blocked and cannot be overridden.\nReason: ${reason}\n${err?.message ?? ""}`.trim(),
           );
         }
 
-        stateStore.update(requestId, { state: "analyzing", validated });
+        // Expected-state transition (scan remediation): a late in-flight
+        // validation must never reactivate a cancelled/terminal request.
+        const analyzing = await stateStore.updateIfState(requestId, "validating", {
+          state: "analyzing",
+          validated,
+        });
+        if (!analyzing) {
+          const cur = stateStore.get(requestId);
+          const curState = cur?.state ?? "unknown";
+          return fail(
+            `Request left validating state during validation (now: ${curState}) — no approval offered. Request a fresh approval for any new attempt.`,
+          );
+        }
 
         const t = validated.tx;
         return ok(
@@ -836,7 +857,7 @@ try {
       const fracNote = fracTrimmed.length < frac.replace(/0+$/, "").length ? "~" : "";
       const ethPart = `${whole}.${fracTrimmed}${fracNote} ETH`;
       // Wei display: head + count (never drops the count of digits)
-      const weiPart = weiStr.length <= 12 ? weiStr : `(${weiStr.slice(0, 6)}… +${weiStr.length}d wei)`;
+      const weiPart = weiStr.length <= 12 ? weiStr : `(${weiStr.slice(0, 6)}…+${weiStr.length}d wei)`;
       return `${ethPart} [${weiPart}]`;
     }
 
@@ -891,7 +912,7 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
               ? sum.decoded.argNames.map((n, i) => `${n}=${compactArg(sum.decoded.params[i])}`).join(", ")
               : sum.decoded.params.map(compactArg).join(", ")})`
           : "";
-        semantic.push(`Calldata: ${sum.decoded.label}${args}${sum.decoded.selector && !sum.decoded.label.startsWith("UNKNOWN") ? ` [sel ${sum.decoded.selector}]` : ""}`);
+        semantic.push(`Calldata: ${sum.decoded.label}${args}${sum.decoded.selector ? ` [sel ${sum.decoded.selector}]` : ""}`);
       }
       if (typeof sum.decodeComplete === "boolean") {
         semantic.push(`Decode: ${sum.decodeComplete ? (sum.decoded?.noArgs ? "complete ✓ (no args)" : "complete ✓") : "INCOMPLETE"}`);
@@ -905,7 +926,8 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         `Value: ${formatValueCompact(t.value)}`,
         `Safe: ${v.safeAddress}`,
         `Network: ${NETWORKS[v.network].label}`,
-        `Transaction: ${v.safeTxHash.length > 18 ? v.safeTxHash.slice(0, 12) + '…' + v.safeTxHash.slice(-10) + ` (${v.safeTxHash.length} chars)` : v.safeTxHash}`,
+        `Tx: ${v.safeTxHash.slice(0, 12)}…${v.safeTxHash.slice(-10)} (${v.safeTxHash.length}c)`,
+        `Nonce: ${t.nonce ?? "?"}`,
         `Request: ${r.requestId}`,
         ...semanticBlock,
         `Approve = co-sign+submit (not execution); fresh per tap.`,

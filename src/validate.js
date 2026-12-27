@@ -60,7 +60,7 @@ export function buildTxSummary(tx, safeAddress = null) {
   const flags = [];
   const op = OPERATION_NAMES[tx.operation] ?? `operation ${tx.operation}`;
   if (tx.operation === 1) {
-    flags.push("DELEGATECALL: code runs AS Safe — verify target");
+    flags.push("DELEGATECALL: code runs AS Safe — verify");
   }
   const dataHex = (tx.data && tx.data !== "0x") ? tx.data : "0x";
   const dataBytes = dataHex === "0x" ? 0 : (dataHex.length - 2) / 2;
