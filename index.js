@@ -894,7 +894,7 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         semantic.push(`Calldata: ${sum.decoded.label}${args}${sum.decoded.selector && !sum.decoded.label.startsWith("UNKNOWN") ? ` [sel ${sum.decoded.selector}]` : ""}`);
       }
       if (typeof sum.decodeComplete === "boolean") {
-        semantic.push(`Decode: ${sum.decodeComplete ? "complete ✓" : "INCOMPLETE"}`);
+        semantic.push(`Decode: ${sum.decodeComplete ? (sum.decoded?.noArgs ? "complete ✓ (no args)" : "complete ✓") : "INCOMPLETE"}`);
       }
       const warnings = (sum.flags ?? []).map((f) => `⚠ ${f}`);
       const semanticBlock = [...semantic, ...warnings];

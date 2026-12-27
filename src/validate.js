@@ -41,7 +41,7 @@ const SELECTORS = {
   "0x095ea7b3": { label: "ERC-20 approve", args: ["address", "uint256"], argNames: ["spender", "amount"] },
   "0x42842e0e": { label: "ERC-721 safeTransferFrom", args: ["address", "address", "uint256"], argNames: ["from", "to", "tokenId"] },
   "0x2e1a7d4d": { label: "WETH withdraw", args: ["uint256"], argNames: ["amount"] },
-  "0xd0e30db0": { label: "WETH deposit", args: [] },
+  "0xd0e30db0": { label: "WETH deposit", args: [], noArgs: true },
   "0x8d80ff0a": { label: "Safe MultiSend — BATCH of nested calls", args: ["bytes"], argNames: ["transactions"], authority: true, opaqueArgs: true },
 };
 
@@ -105,8 +105,15 @@ export function buildTxSummary(tx) {
           flags.push("calldata FAILED TO DECODE — raw bytes in card review");
         }
       } else {
-        decodeComplete = false;
-        flags.push("no argument decoder — raw bytes review");
+        // Known selector with no arg schema. Distinguish zero-arg functions
+        // (nothing to decode — complete) from missing decoders (incomplete).
+        if (known.noArgs) {
+          decoded.noArgs = true;
+          decodeComplete = true;
+        } else {
+          decodeComplete = false;
+          flags.push("no argument decoder — raw bytes review");
+        }
       }
       if (known.authority) {
         flags.push("AUTHORITY-CHANGING: modifies Safe configuration (owners / threshold / guard / modules / handler)");
