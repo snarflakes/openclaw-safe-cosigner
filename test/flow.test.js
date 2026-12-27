@@ -358,8 +358,11 @@ test("hook card boundary: description against hook-returned payload (remediation
     const desc = out.requireApproval.description;
     assert.match(desc, /ERC-20 approve/);
     assert.match(desc, /spender=0x/);
-      // Huge uint rendered compact-exact: head+tail+truthful digit count (no float, no loss)
-  assert.match(desc, /amount=1157920892…9935 \(\+78 digits\)/);
+      // MCP07: 78-digit uint exceeds card budget -> abbreviated head+tail+truthful
+  // count with "~" marker, and Decode line downgraded (never "complete ✓").
+  assert.match(desc, /amount=1157920892…9935\+78d~/);
+  assert.match(desc, /Decode: complete \(~ = exact values not fully shown/);
+  assert.doesNotMatch(desc, /complete ✓/); // abbreviated review never passes as complete
     assert.ok(desc.includes("Approve ="), "disclaimer survives"); // compressed wording: "Approve = co-sign+submit (not execution); fresh per tap."
     assert.match(desc, /Decode: complete/);
   }

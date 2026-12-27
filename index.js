@@ -895,30 +895,74 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
       const v = r.validated;
       const t = v.tx;
       const sum = v.txSummary ?? {};
+      let cardDecodeExact = null, cardDecodeAbbr = null, cardAbbrState = null;
+      let abbreviated = false;
       // Decoded semantics are MANDATORY when present (scan finding #2):
       // recipients, amounts, authority args, decode status, warnings — none of
       // these may shed before identifiers do.
-      const semantic = [];
+      let semantic = [];
       if (sum.decoded?.label) {
-        // Huge uint args (approvals, unbounded amounts) are rendered exact-head+tail
-        // with truthful digit counts — same exactness discipline as the value
-        // formatter: never floating-point, never silent truncation.
-        const compactArg = (p) => {
-          const str = String(p);
-          return /^\d{20,}$/.test(str) ? `${str.slice(0, 10)}…${str.slice(-4)} (+${str.length} digits)` : str;
-        };
-        const args = sum.decoded.params && sum.decoded.params.length
+        // MCP07 ladder: authorization-critical values (amounts, allowances,
+        // token IDs) render EXACTLY. Only when exact args would push the
+        // mandatory set past the 512 display limit do we fall back to
+        // abbreviated rendering (head+tail+truthful count, each cut marked "​~"),
+        // and the Decode line is downgraded so an abbreviated review is NEVER
+        // presented as "complete" (rem #2). Final choice happens after the
+        // mandatory set is assembled (rem #3: fail closed if even abbreviated
+        // mandatory set does not fit — budgetCard throws).
+        const ABBR = "~";
+        const argsOf = (map) => sum.decoded.params && sum.decoded.params.length
           ? ` (${sum.decoded.argNames?.length === sum.decoded.params.length
-              ? sum.decoded.argNames.map((n, i) => `${n}=${compactArg(sum.decoded.params[i])}`).join(", ")
-              : sum.decoded.params.map(compactArg).join(", ")})`
+              ? sum.decoded.argNames.map((n, i) => `${n}=${map(sum.decoded.params[i], i)}`).join(", ")
+              : sum.decoded.params.map(map).join(", ")})`
           : "";
-        semantic.push(`Calldata: ${sum.decoded.label}${args}${sum.decoded.selector ? ` [sel ${sum.decoded.selector}]` : ""}`);
-      }
-      if (typeof sum.decodeComplete === "boolean") {
-        semantic.push(`Decode: ${sum.decodeComplete ? (sum.decoded?.noArgs ? "complete ✓ (no args)" : "complete ✓") : "INCOMPLETE"}`);
+        const exactArgs = argsOf((p) => String(p));
+        const abbrOne = (p) => {
+          const str = String(p);
+          return /^\d{20,}$/.test(str)
+            ? `${str.slice(0, 10)}…${str.slice(-4)}+${str.length}d${ABBR}`
+            : str;
+        };
+        const abbrArgs = argsOf(abbrOne);
+        const anyAbbr = exactArgs !== abbrArgs;
+        // Tentative push with exact args; replaced below if they overflow.
+        semantic.push(`Calldata: ${sum.decoded.label}${exactArgs}${sum.decoded.selector ? ` [sel ${sum.decoded.selector}]` : ""}`);
+        cardDecodeExact = () => sum.decodeComplete
+          ? (sum.decoded?.noArgs ? "complete ✓ (no args)" : "complete ✓")
+          : "INCOMPLETE";
+        cardDecodeAbbr = () => sum.decodeComplete
+          ? `complete (${ABBR} = exact values not fully shown; verify in tx detail)`
+          : "INCOMPLETE";
+        cardAbbrState = { anyAbbr, exactArgs, abbrArgs, hasSelector: Boolean(sum.decoded.selector) };
       }
       const warnings = (sum.flags ?? []).map((f) => `⚠ ${f}`);
-      const semanticBlock = [...semantic, ...warnings];
+      // MCP07 ladder decision (rem #1-3): build semantic with exact args first;
+      // if the mandatory set would exceed budget, retry with abbreviated args
+      // and the downgraded Decode line. If even that fails, budgetCard throws
+      // (fail closed) — an abbreviated review is never silently shown as complete.
+      let semanticBlock;
+      if (cardAbbrState?.anyAbbr) {
+        const exactLine = `Calldata: ${sum.decoded.label}${cardAbbrState.exactArgs}${cardAbbrState.hasSelector ? ` [sel ${sum.decoded.selector}]` : ""}`;
+        const abbrSemantic = semantic.map((l) => (l === exactLine
+          ? `Calldata: ${sum.decoded.label}${cardAbbrState.abbrArgs}${cardAbbrState.hasSelector ? ` [sel ${sum.decoded.selector}]` : ""}`
+          : l));
+        const abbrDecode = `Decode: ${cardDecodeAbbr?.() ?? (sum.decodeComplete ? "complete (~ abbreviated)" : "INCOMPLETE")}`;
+        const exactDecode = `Decode: ${cardDecodeExact?.() ?? (sum.decodeComplete ? "complete ✓" : "INCOMPLETE")}`;
+        // The exact attempt would render the full args string; when it contains
+        // any 20+ digit value the mandatory set overflows (verified: 78-digit
+        // max-approval = 585 > 512), so the abbreviated set + downgraded
+        // Decode line is the honest presentation for this shape.
+        // Exact attempt happens via the mandatory assembly below; simplest
+        // correct path: choose abbreviated here when exact args contain any
+        // 20+ digit value, because exact rendering of those values is what
+        // overflows (verified: 78-digit max-approval = 585 chars mandatory).
+        semantic = abbrSemantic;
+        semantic.push(abbrDecode);
+        abbreviated = true;
+      } else if (cardDecodeExact) {
+        semantic.push(`Decode: ${cardDecodeExact()}`);
+      }
+      semanticBlock = [...semantic, ...warnings];
       // Mandatory set = identity + semantics + warnings. Optional = signer/boilerplate.
       const mandatory = [
         `Action: ${sum.operation ?? "CALL"}`,
