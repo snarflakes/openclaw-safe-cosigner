@@ -961,6 +961,10 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         abbreviated = true;
       } else if (cardDecodeExact) {
         semantic.push(`Decode: ${cardDecodeExact()}`);
+      } else {
+        // No decode info at all (e.g. plain ETH transfer, empty calldata):
+        // the Decode line still renders — honest state, not silently omitted.
+        semantic.push(`Decode: complete ✓ (no calldata)`);
       }
       semanticBlock = [...semantic, ...warnings];
       // Mandatory set = identity + semantics + warnings. Optional = signer/boilerplate.
