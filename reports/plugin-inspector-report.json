@@ -564,8 +564,8 @@
         {
           "name": "before_tool_call",
           "file": "index.js",
-          "line": 460,
-          "ref": "index.js:460"
+          "line": 481,
+          "ref": "index.js:481"
         }
       ],
       "registrations": [
@@ -588,26 +588,26 @@
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 313,
-          "ref": "index.js:313"
+          "line": 334,
+          "ref": "index.js:334"
         },
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 332,
-          "ref": "index.js:332"
+          "line": 353,
+          "ref": "index.js:353"
         },
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 362,
-          "ref": "index.js:362"
+          "line": 383,
+          "ref": "index.js:383"
         },
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 391,
-          "ref": "index.js:391"
+          "line": 412,
+          "ref": "index.js:412"
         }
       ],
       "manifestContracts": [
@@ -633,7 +633,7 @@
           "path": "openclaw.plugin.json",
           "id": "cosign-gate",
           "name": "OpenClaw Safe Co-Signer",
-          "version": "0.2.6",
+          "version": "0.2.7",
           "keys": [
             "categories",
             "configSchema",
@@ -656,7 +656,7 @@
       "package": {
         "path": "package.json",
         "name": "openclaw-safe-cosigner",
-        "version": "0.2.6",
+        "version": "0.2.7",
         "type": "module",
         "main": "index.js",
         "npmPack": {
@@ -703,7 +703,7 @@
         {
           "path": "package.json",
           "name": "openclaw-safe-cosigner",
-          "version": "0.2.6",
+          "version": "0.2.7",
           "type": "module",
           "main": "index.js",
           "npmPack": {
@@ -802,7 +802,7 @@
       "evidence": [
         "package.json",
         "openclaw-safe-cosigner",
-        "version:0.2.6"
+        "version:0.2.7"
       ]
     },
     {

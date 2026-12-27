@@ -1,3 +1,10 @@
+# 0.2.7
+
+- fix(security): 0.2.6 scan remediations — unknown-selector always shows actual selector; Nonce line on every card; compact digest-bound tx pointer
+- fix(security): post-validation transitions guarded via expected-state writes — late validation can neither reactivate a cancelled request nor overwrite a terminal state
+- docs: DECODER-MODULES.md — pluggable decoder architecture design (trust tiers, bundling, approval sequencing)
+- feat(security): self-call annotation (tx pointing at the Safe itself flagged)
+
 # 0.2.6
 
 - fix(card): align card budget to the upstream 512-char exec-approval limit — oversized cards were silently dropped (nonce-7 WETH deposit refusal); compact-exact huge-int/wei/hash rendering, compressed flag wording, double-⚠ prefix fix
