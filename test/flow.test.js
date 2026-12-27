@@ -189,10 +189,10 @@ test("flow: all tx types accepted with honest summaries (delegatecall/unknown fl
   assert.match(e.decoded.label, /ERC-20 transfer/);
   assert.equal(e.decoded.params[1], "1000");
   assert.equal(e.valueWei, "0");
-  // unknown selector -> NOT FULLY DECODED flagged
+  // unknown selector -> decode flagged incomplete
   const u = buildTxSummary({ ...TX, value: "0", data: "0xdeadbeef" + "11".repeat(32) });
   assert.match(u.decoded.label, /UNKNOWN selector/);
-  assert.ok(u.flags.some((f) => /NOT FULLY DECODED/.test(f)));
+  assert.equal(u.decodeComplete, false);
   // zero-value call: no throw, allowed
   const z = buildTxSummary({ ...TX, value: "0", data: "0x" });
   assert.equal(z.flags.length, 0);
@@ -263,12 +263,12 @@ test("boundary: long ints, refunds, authority ops — mandatory fields survive i
   assert.equal(sum.decoded.params[0], ethers.MaxUint256.toString(), "extreme int preserved verbatim");
   // Authority + refund warnings present
   assert.ok(sum.flags.some((f) => /AUTHORITY-CHANGING/.test(f)));
-  assert.ok(sum.flags.some((f) => /nonzero gas refund/.test(f)));
+  assert.ok(sum.flags.some((f) => /DRAIN RISK/.test(f)));
   // Delegatecall + refund combo also keeps decodeComplete=false with flags
   const d2 = buildTxSummary({ ...sum.txForTest?.() ?? {}, to: "0x" + "44".repeat(20), value: "0", data: "0xdeadbeef" + "22".repeat(32), operation: 1, safeTxGas: 5, baseGas: 7, gasPrice: "2", gasToken: ethers.ZeroAddress, refundReceiver: ethers.Wallet.createRandom().address, nonce: 10 });
   assert.ok(d2.flags.some((f) => /DELEGATECALL/.test(f)));
-  assert.ok(d2.flags.some((f) => /NOT FULLY DECODED/.test(f)));
-  assert.ok(d2.flags.some((f) => /nonzero gas refund/.test(f)));
+  assert.equal(d2.decodeComplete, false);
+  assert.ok(d2.flags.some((f) => /DRAIN RISK/.test(f)));
 });
 
 test("hook card boundary: description against hook-returned payload (remediation #6)", async () => {
@@ -358,8 +358,9 @@ test("hook card boundary: description against hook-returned payload (remediation
     const desc = out.requireApproval.description;
     assert.match(desc, /ERC-20 approve/);
     assert.match(desc, /spender=0x/);
-    assert.match(desc, /amount=115792089237316195423570985008687907853269984665640564039457584007913129639935/);
-    assert.ok(desc.includes("Approve once"), "disclaimer survives");
+      // Huge uint rendered compact-exact: head+tail+truthful digit count (no float, no loss)
+  assert.match(desc, /amount=1157920892…9935 \(\+78 digits\)/);
+    assert.ok(desc.includes("Approve ="), "disclaimer survives"); // compressed wording: "Approve = co-sign+submit (not execution); fresh per tap."
     assert.match(desc, /Decode: complete/);
   }
 
@@ -370,7 +371,7 @@ test("hook card boundary: description against hook-returned payload (remediation
     const desc = out.requireApproval.description;
     assert.match(desc, /Action: DELEGATECALL/);
     assert.match(desc, /UNKNOWN selector/);
-    assert.match(desc, /nonzero gas refund/);
+    assert.match(desc, /DRAIN RISK/);
     assert.match(desc, /Decode: INCOMPLETE/);
   }
 

@@ -836,7 +836,7 @@ try {
       const fracNote = fracTrimmed.length < frac.replace(/0+$/, "").length ? "~" : "";
       const ethPart = `${whole}.${fracTrimmed}${fracNote} ETH`;
       // Wei display: head + count (never drops the count of digits)
-      const weiPart = weiStr.length <= 12 ? weiExact : `(${weiStr.slice(0, 8)}… + ${weiStr.length} digits) wei`;
+      const weiPart = weiStr.length <= 12 ? weiStr : `(${weiStr.slice(0, 6)}… +${weiStr.length}d wei)`;
       return `${ethPart} [${weiPart}]`;
     }
 
@@ -851,7 +851,7 @@ try {
 // - Telegram approval detail: 2800 chars (approval-terminal)
 // - Generic plugin approval detail: 16384 chars (plugin-approvals)
 // Budget = min(...) minus safety margin - we have never needed even 1000.
-const CARD_DISPLAY_LIMIT = 2800; // tightest real delivery capacity (Telegram card detail)
+const CARD_DISPLAY_LIMIT = 512; // upstream exec-approval registration enforces description ≤ 512 (title ≤ 80); cards above it are silently dropped — budget MUST match the strictest real limit
 const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to display limit
     function hexLine(hexStr, maxRun) { // keep 0x + head+tail, never drop content silently
       return hexStr.length <= maxRun ? hexStr : hexStr.slice(0, 12) + "…" + hexStr.slice(-10) + ` (${hexStr.length} chars)`;
@@ -879,15 +879,22 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
       // these may shed before identifiers do.
       const semantic = [];
       if (sum.decoded?.label) {
+        // Huge uint args (approvals, unbounded amounts) are rendered exact-head+tail
+        // with truthful digit counts — same exactness discipline as the value
+        // formatter: never floating-point, never silent truncation.
+        const compactArg = (p) => {
+          const str = String(p);
+          return /^\d{20,}$/.test(str) ? `${str.slice(0, 10)}…${str.slice(-4)} (+${str.length} digits)` : str;
+        };
         const args = sum.decoded.params && sum.decoded.params.length
           ? ` (${sum.decoded.argNames?.length === sum.decoded.params.length
-              ? sum.decoded.argNames.map((n, i) => `${n}=${sum.decoded.params[i]}`).join(", ")
-              : sum.decoded.params.join(", ")})`
+              ? sum.decoded.argNames.map((n, i) => `${n}=${compactArg(sum.decoded.params[i])}`).join(", ")
+              : sum.decoded.params.map(compactArg).join(", ")})`
           : "";
-        semantic.push(`Calldata: ${sum.decoded.label}${args}${sum.decoded.selector ? ` [sel ${sum.decoded.selector}]` : ""}`);
+        semantic.push(`Calldata: ${sum.decoded.label}${args}${sum.decoded.selector && !sum.decoded.label.startsWith("UNKNOWN") ? ` [sel ${sum.decoded.selector}]` : ""}`);
       }
       if (typeof sum.decodeComplete === "boolean") {
-        semantic.push(`Decode: ${sum.decodeComplete ? "complete ✓" : "INCOMPLETE — raw calldata review required before approving"}`);
+        semantic.push(`Decode: ${sum.decodeComplete ? (sum.decoded?.noArgs ? "complete ✓ (no args)" : "complete ✓") : "INCOMPLETE"}`);
       }
       const warnings = (sum.flags ?? []).map((f) => `⚠ ${f}`);
       const semanticBlock = [...semantic, ...warnings];
@@ -898,10 +905,10 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         `Value: ${formatValueCompact(t.value)}`,
         `Safe: ${v.safeAddress}`,
         `Network: ${NETWORKS[v.network].label}`,
-        `Transaction: ${v.safeTxHash}`,
+        `Transaction: ${v.safeTxHash.length > 18 ? v.safeTxHash.slice(0, 12) + '…' + v.safeTxHash.slice(-10) + ` (${v.safeTxHash.length} chars)` : v.safeTxHash}`,
         `Request: ${r.requestId}`,
         ...semanticBlock,
-        `Approve once = co-sign + submit confirmation (NOT execution). Fresh approval required every time.`,
+        `Approve = co-sign+submit (not execution); fresh per tap.`,
       ];
       const optional = [];
       optional.push(`Co-signer: ${v.cosigner} (${signerMode()} signer)`);
