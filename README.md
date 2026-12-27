@@ -333,6 +333,26 @@ Ships with Base, Sepolia, and Ethereum mainnet TX-service endpoints. Add a
 network by extending `src/networks.js` with its chainId + service URL —
 no other code changes needed.
 
+## Reading the approval card — what each ⚠ means
+
+Every card ends with either `Decode: complete ✓` or a decode-failure line, then the
+approve-semantics footer and co-signer identity line. What may appear between
+Decode and the footer is a fixed set of machine-generated warnings — never agent
+prose, always budget-mandatory (if the mandatory set would overflow the card
+display limit, the card is **refused entirely** — fail-closed — so a warning can
+never be silently truncated away).
+
+| What you see | What triggered it | Correct posture |
+|---|---|---|
+| Nothing after Decode → straight to footer | Clean tx: full decode, all refund fields zero, `operation = 0` | Normal — tap only if recipient/amount match your intent |
+| `⚠ GAS-REFUND DRAIN VECTOR: …` + `⚠ refund detail: …` | One or more of `gasPrice`, `gasToken`, `refundReceiver`, `safeTxGas`, `baseGas` is nonzero — the executor collects a refund from the Safe's balance (ETH or `gasToken` ERC-20) paid to `refundReceiver`; an attacker-controlled receiver drains the Safe without any visible on-chain call | Tap **only if you chose the refund configuration** (your own wallet as `refundReceiver`, gas price/asset you set). Unknown receiver or unfamiliar terms = **deny** |
+| `Action: DELEGATECALL` + ⚠ "code executes AS this Safe" | `operation ≠ 0` — target contract would run with the Safe's identity | Tap **only if you personally verified the target contract** (your own module, audited tooling). Unfamiliar target = **deny** |
+| `Decode: INCOMPLETE` / unknown-selector / failed-to-decode ⚠ | Calldata could not be fully parsed | **Never tap an unreadable card.** If the tx is legitimately from a known contract, get its ABI mapped, then re-request |
+
+Universal rules: every tap is fresh (approve-once only — no allow-always, repeated
+activity still requires a new tap each time), and the co-signer chip never signs
+anything the card didn't fully show.
+
 ## Troubleshooting (gotchas hit during live bring-up, 2026-12-19)
 
 These were real failures observed installing this plugin on OpenClaw 2026.10.5.
