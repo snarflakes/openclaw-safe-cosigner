@@ -1,3 +1,10 @@
+# 0.2.6
+
+- fix(card): align card budget to the upstream 512-char exec-approval limit — oversized cards were silently dropped (nonce-7 WETH deposit refusal); compact-exact huge-int/wei/hash rendering, compressed flag wording, double-⚠ prefix fix
+- feat(card): noArgs distinction — zero-arg known functions (WETH `deposit()`) render `Decode: complete ✓ (no args)` instead of misleading INCOMPLETE
+- feat(security): gas-refund drain vector flagged explicitly on card (Reddit audit remediation)
+- docs: "Reading the approval card" section — what each ⚠ means and correct posture
+
 # Changelog
 
 ## 0.1.0 — first ClawHub release
