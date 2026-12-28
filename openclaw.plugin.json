@@ -48,6 +48,49 @@
           "type": "string"
         },
         "description": "Admin-only per-network RPC URL overrides"
+      },
+      "signerBackend": {
+        "type": "string",
+        "enum": [
+          "software",
+          "optiga"
+        ],
+        "default": "software",
+        "description": "Signer backend: software key file (default) or OPTIGA Trust M hardware. Optiga init failure fails closed (mock signer), never software fallback."
+      },
+      "optiga": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "pubkeyFile",
+          "signerAddress"
+        ],
+        "properties": {
+          "slot": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{1,8}$",
+            "description": "OPTIGA key slot for the co-signer key (e.g. 0xE0F2)"
+          },
+          "pubkeyFile": {
+            "type": "string",
+            "description": "File containing the co-signer public key hex"
+          },
+          "signerAddress": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "description": "On-chain address of the OPTIGA chip proxy signer"
+          },
+          "python": {
+            "type": "string",
+            "description": "Optional venv python running the OPTIGA bridge"
+          },
+          "bridge": {
+            "type": "string",
+            "description": "Optional path to optiga_bridge.py"
+          }
+        },
+        "description": "OPTIGA Trust M hardware signer settings (required when signerBackend=optiga)"
       }
     }
   },
