@@ -136,10 +136,12 @@ export function buildTxSummary(tx, safeAddress = null) {
   }
   if (BigInt(tx.safeTxGas ?? 0) !== 0n || BigInt(tx.baseGas ?? 0) !== 0n || BigInt(tx.gasPrice ?? 0) !== 0n ||
       (tx.refundReceiver && tx.refundReceiver !== ZERO_ADDRESS)) {
-    const short = (a) => `${a.slice(0, 6)}…${a.slice(-6)}`;
-    const tokenName = tx.gasToken === ZERO_ADDRESS ? 'ETH' : short(tx.gasToken);
+    // CWE-451: refund asset + beneficiary are authorization-critical; full
+    // identities on the card, never abbreviated (token address verbatim,
+    // beneficiary verbatim, exact gas inputs).
+    const tokenName = tx.gasToken === ZERO_ADDRESS ? 'ETH' : tx.gasToken;
     const stxB = (tx.safeTxGas != 0 || tx.baseGas != 0) ? `, safeTxGas=${tx.safeTxGas} baseGas=${tx.baseGas}` : '';
-    flags.push(`DRAIN RISK: refund ${tokenName}→${short(tx.refundReceiver)} @GP ${tx.gasPrice}${stxB}; verify receiver`);
+    flags.push(`DRAIN RISK: refund ${tokenName}→${tx.refundReceiver} @GP ${tx.gasPrice}${stxB}; verify receiver`);
   }
   if (!ethers.isAddress(tx.to)) {
     throw new SafeValidationError("invalid-recipient", `recipient ${tx.to} is not an address`);

@@ -1080,7 +1080,7 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         `Tx: ${v.safeTxHash}`,
         `Nonce: ${t.nonce ?? "?"}`,
         ...semanticBlock,
-        `Approve = co-sign+submit; fresh tap each tx.`,
+        `Approve = co-sign+submit; per-tap.`,
       ];
       const optional = [];
       optional.push(`Detail: run cosign_detail for request ${r.requestId.slice(0, 8)}…`);
