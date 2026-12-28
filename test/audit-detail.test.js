@@ -72,3 +72,14 @@ test("native refund (ETH) labels asset without address elision", () => {
   assert.ok(drain.includes("refund ETH→"), "native asset named");
   assert.ok(drain.includes(receiver), "full beneficiary address");
 });
+
+test("completeness labels scoped: dest behavior unverified never claims full review (CWE-451 re-audit 2)", async () => {
+  // exercised via validate summary; the card label path is covered in flow tests.
+  const { ethers: e2 } = await import("ethers");
+  const tx = { to: "0x" + "aa".repeat(20), value: "0", data: "0x" + "55".repeat(32), operation: 0,
+    safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: e2.ZeroAddress, refundReceiver: e2.ZeroAddress, nonce: 1 };
+  const sum = buildTxSummary(tx, "0x" + "dd".repeat(20));
+  // unknown selector: decode must NOT be complete (no false "reviewed" claim)
+  assert.equal(sum.decodeComplete, false);
+  assert.ok(sum.decoded?.label?.includes("UNKNOWN selector"));
+});

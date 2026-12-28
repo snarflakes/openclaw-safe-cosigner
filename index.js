@@ -748,6 +748,12 @@ export default definePluginEntry({
         if (!ownerList.includes(cosigner)) {
           throw failDefinite("co-signer no longer an owner of this Safe");
         }
+        // CWE-863: a cryptographically verified confirmation only counts if its
+        // signer is STILL in the current on-chain owner set — a removed owner's
+        // historical signature must not satisfy the threshold precondition.
+        if (!ownerList.includes(verifiedConfirmation)) {
+          throw failDefinite("verified confirmation signer is no longer a current Safe owner (removed after signing) — prior confirmation void");
+        }
         if (BigInt(v.tx.nonce) < onChainNonce) {
           throw failDefinite(`nonce stale: proposal nonce ${v.tx.nonce} < safe nonce ${onChainNonce}`);
         }
@@ -1020,10 +1026,10 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         // Tentative push with exact args; replaced below if they overflow.
         semantic.push(`Calldata: ${sum.decoded.label}${exactArgs}${sum.decoded.selector ? ` [sel ${sum.decoded.selector}]` : ""}`);
         cardDecodeExact = () => sum.decodeComplete
-          ? (sum.decoded?.noArgs ? "complete ✓ (no args)" : "complete ✓")
+          ? (sum.decoded?.noArgs ? "complete ✓ (no args); dest unverified" : "complete ✓; dest behavior unverified")
           : "INCOMPLETE";
         cardDecodeAbbr = () => sum.decodeComplete
-          ? `complete (${ABBR} = exact values not fully shown; verify in tx detail)`
+          ? `complete (${ABBR} = values not fully shown; verify in tx detail)`
           : "INCOMPLETE";
         cardAbbrState = { anyAbbr, exactArgs, abbrArgs, hasSelector: Boolean(sum.decoded.selector) };
       }
@@ -1040,8 +1046,8 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         // string with a long value elsewhere never triggers abbreviation.
         const exactLine = `Calldata: ${sum.decoded.label}${cardAbbrState.exactArgs}${cardAbbrState.hasSelector ? ` [sel ${sum.decoded.selector}]` : ""}`;
         const abbrLine = `Calldata: ${sum.decoded.label}${cardAbbrState.abbrArgs}${cardAbbrState.hasSelector ? ` [sel ${sum.decoded.selector}]` : ""}`;
-        const exactDecode = `Decode: ${cardDecodeExact?.() ?? (sum.decodeComplete ? "complete ✓" : "INCOMPLETE — see detail")}`;
-        const abbrDecode = `Decode: ${cardDecodeAbbr?.() ?? (sum.decodeComplete ? "complete (~ abbreviated)" : "INCOMPLETE — see detail")}`;
+        const exactDecode = `Decode: ${cardDecodeExact?.() ?? (sum.decodeComplete ? "complete ✓; dest behavior unverified" : "INCOMPLETE — see detail")}`;
+        const abbrDecode = `Decode: ${cardDecodeAbbr?.() ?? (sum.decodeComplete ? "complete (~ abbreviated; dest behavior unverified)" : "INCOMPLETE — see detail")}`;
         const semanticWith = (calldataLine, decodeLine) => {
           const s2 = semantic.map((l) => (l === exactLine ? calldataLine : l));
           s2.push(decodeLine);
@@ -1061,7 +1067,7 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
       } else {
         // No decode info at all (e.g. plain ETH transfer, empty calldata):
         // the Decode line still renders — honest state, not silently omitted.
-        semantic.push(`Decode: complete ✓ (no calldata)`);
+        semantic.push(`Decode: complete ✓ (no calldata); dest unverified`);
       }
       semanticBlock = [...semantic, ...warnings];
       // Mandatory set = identity + semantics + warnings. Optional = signer/boilerplate.
