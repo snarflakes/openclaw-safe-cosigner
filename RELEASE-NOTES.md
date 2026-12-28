@@ -1,6 +1,3 @@
-# 0.2.12
+# 0.2.13
 
-- fix(security): CWE-451 audit round — cosign_detail emits full unabbreviated detail (imported buildTxSummary, stored-txSummary fallback, complete calldata, verbatim decoded args, all refund fields); exact wei always (no head+count); exact fractional ETH (no ~ marker); card ladder now measured exact-first (abbreviation only when exact set exceeds budget, never merely because a value is long)
-- fix(manifest): signerBackend + optiga config schema declared (additionalProperties:false no longer rejects live config)
-- docs(README): tool-exposure checklist updated to six tools incl. cosign_detail — agent-allowlisting reminder after install
-- docs: hot-sync checklist (manifest ships with code)
+- fix(security): re-audit round — DRAIN RISK refund flag carries full gasToken + refundReceiver identities (never abbreviated) plus exact safeTxGas/baseGas/gasPrice; approve-note trimmed so full-identity refund flags fit the display budget fail-closed; regression tests for token and native refunds
