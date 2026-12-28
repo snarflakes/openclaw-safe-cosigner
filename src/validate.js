@@ -60,7 +60,7 @@ export function buildTxSummary(tx, safeAddress = null) {
   const flags = [];
   const op = OPERATION_NAMES[tx.operation] ?? `operation ${tx.operation}`;
   if (tx.operation === 1) {
-    flags.push("DELEGATECALL: code runs AS Safe — verify");
+    flags.push("DELEGATECALL: runs AS Safe");
   }
   const dataHex = (tx.data && tx.data !== "0x") ? tx.data : "0x";
   const dataBytes = dataHex === "0x" ? 0 : (dataHex.length - 2) / 2;
@@ -102,7 +102,7 @@ export function buildTxSummary(tx, safeAddress = null) {
         } catch {
           decoded.params = null;
           decodeComplete = false;
-          flags.push("FAILED TO DECODE — raw bytes review");
+          flags.push("FAILED TO DECODE — raw bytes");
         }
       } else {
         // Known selector with no arg schema. Distinguish zero-arg functions
@@ -116,9 +116,9 @@ export function buildTxSummary(tx, safeAddress = null) {
         }
       }
       if (known.authority) {
-        flags.push("AUTHORITY-CHANGING: Safe config (owners/threshold/guard/modules)");
+        flags.push("AUTHORITY-CHANGING: Safe config");
         if (!decodeComplete) {
-          flags.push("AUTHORITY + UNDECODED — verify batch contents independently");
+          flags.push("AUTHORITY + UNDECODED — verify batch");
         }
       }
     } else {
