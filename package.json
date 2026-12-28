@@ -1,6 +1,6 @@
 {
   "name": "openclaw-safe-cosigner",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Review and remotely approve Safe co-signatures through OpenClaw, using your own software or hardware signer.",
   "main": "index.js",
   "scripts": {
