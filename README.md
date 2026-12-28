@@ -88,12 +88,28 @@ indefinitely; the unused one is simply dormant.
    `plugins.entries["cosign-gate"].config.signingKeyFile` pointing at a `0600`
    file. Without one, the plugin runs a **mock signer** (demo only).
 
-3. **Approvals out of the box** — the plugin binds to the `main` agent and the
+3. **Allow the plugin tools for your agent (REQUIRED) — plugin tools are not
+   model-visible out of the box.** Each OpenClaw agent has its own tool
+   allowlist: add the six tool names to the chosen agent's policy via the
+   Control UI (GUI) or in config, then restart the gateway:
+
+   ```json5
+   // ~/.openclaw/openclaw.json → agents.entries.<your-agent>.tools
+   tools: { alsoAllow: [
+     "cosign_request", "cosign_status", "cosign_cancel",
+     "cosign_signer_info", "cosign_detail", "cosign_execute"
+   ] }
+   ```
+
+   Without this step the agent cannot see or call any cosign tool. See
+   "Tool exposure & approval" below for the full checklist.
+
+4. **Approvals out of the box** — the plugin binds to the `main` agent and the
    existing Telegram account/owner defaults. The only live-config change is the
    additive routing entry (see `INSTALL-CONFIG.md`). The `snarling/display`
    in-person target is untouched.
 
-4. Use it from Telegram:
+5. Use it from Telegram:
 
    > Co-sign this Safe transaction: 0x<safeTxHash> on Base
 
