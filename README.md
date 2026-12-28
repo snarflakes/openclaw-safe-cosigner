@@ -202,7 +202,7 @@ Practical checklist after registration:
      tools: {
        alsoAllow: [
          "cosign_request", "cosign_status", "cosign_cancel",
-         "cosign_signer_info", "cosign_execute"
+         "cosign_signer_info", "cosign_detail", "cosign_execute"
        ]
      }
    }
@@ -224,7 +224,7 @@ Practical checklist after registration:
    If nothing can resolve the card, plugin approvals fail closed (blocked).
 
 Net effect: with a default-deny agent, yes — you'll likely need to explicitly
-allow the five tool names, then restart. With a permissive posture the tools
+allow the six tool names, then restart. With a permissive posture the tools
 may already be visible; check before assuming.
 
 ## Binding to a different agent, account, or approver
