@@ -1,4 +1,4 @@
-# 0.2.9
+# 0.2.10
 
-- feat(network): Robinhood Chain (chainId 4663) — txService + built-in RPC fallback, link parsing, validation, signing
-- fix(card): MultiSend cards fit the 512 limit — compressed authority/decode warnings, compact identity lines, abbreviation ladder extended to long non-numeric strings (batch bytes: head+tail+count, ~ marker, Decode downgraded)
+- fix(card): full identifiers on approval cards (CWE-451) — To/Safe/Tx/cosigner never abbreviated; auxiliary pointers shed to detail sheet
+- feat(tool): cosign_detail — read-only, code-generated full detail (identity, decode state, honest fallbacks, tx-service record URL) for on-demand LLM/human review
