@@ -639,7 +639,7 @@
           "path": "openclaw.plugin.json",
           "id": "cosign-gate",
           "name": "OpenClaw Safe Co-Signer",
-          "version": "0.2.14",
+          "version": "0.2.15",
           "keys": [
             "categories",
             "configSchema",
@@ -662,7 +662,7 @@
       "package": {
         "path": "package.json",
         "name": "openclaw-safe-cosigner",
-        "version": "0.2.14",
+        "version": "0.2.15",
         "type": "module",
         "main": "index.js",
         "npmPack": {
@@ -709,7 +709,7 @@
         {
           "path": "package.json",
           "name": "openclaw-safe-cosigner",
-          "version": "0.2.14",
+          "version": "0.2.15",
           "type": "module",
           "main": "index.js",
           "npmPack": {
@@ -808,7 +808,7 @@
       "evidence": [
         "package.json",
         "openclaw-safe-cosigner",
-        "version:0.2.14"
+        "version:0.2.15"
       ]
     },
     {
