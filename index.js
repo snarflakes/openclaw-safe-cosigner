@@ -176,6 +176,37 @@ export default definePluginEntry({
     };
 
     // ---------------- cosign_request ----------------
+    // Option C detail sheet (CWE-451 remediation): full identifiers + decode
+    // output for one request, verbatim from code-generated summary. Read-only;
+    // agent relays it as-is. Never abbreviated, never agent-authored.
+    api.registerTool((toolContext) => ({
+      name: "cosign_detail",
+      description: "Full unabbreviated detail for a co-sign request: identity, decode, flags. Code-generated from validated fields.",
+      parameters: { type: "object", properties: { requestId: { type: "string", description: "request id from the approval card" } }, required: ["requestId"] },
+      execute: async (toolParams) => {
+        const rid = String(toolParams.requestId ?? "");
+        const r = stateStore.get(rid);
+        if (!r) return fail(`Unknown request ${rid.slice(0, 10)}`);
+        const v = r.validated ?? r.validation ?? {};
+        const t = v.tx ?? v.transaction ?? {};
+        const sum = typeof buildTxSummary === "function" && t.to && t.data && t.data.length > 2 ? buildTxSummary(t, v.safeAddress) : null;
+        const lines = [
+          `Request: ${rid}`,
+          `Safe: ${v.safeAddress} on ${v.network} (chainId ${v.chainId ?? "?"})`,
+          `Tx: ${v.safeTxHash ?? "?"}`,
+          `To: ${t.to} | Value: ${t.value ?? 0} wei | Nonce: ${t.nonce}`,
+          sum ? `Operation: ${sum.operation}` : `Operation: ${(t.operation === 1 || t.operation === "1") ? "DELEGATECALL" : "CALL"} (no decoder applicable)`,
+          sum?.decoded
+            ? `Calldata: ${sum.decoded.label}${sum.decoded.selector ? ` [sel ${sum.decoded.selector}]` : ""} — decodeComplete=${sum.decodeComplete}`
+            : (t.data && t.data.length > 2
+              ? `Calldata: unrecognized selector — decode failed`
+              : `Calldata: none (plain ETH transfer)`),
+          ...(sum?.flags?.map((f) => `⚠ ${f}`) ?? []),
+          v.safeTxHash ? `Record: https://api.safe.global/tx-service/${v.network}/api/v1/multisig-transactions/${v.safeTxHash}/` : "",
+        ].filter(Boolean);
+        return ok(lines.join("\n"));
+      },
+    }));
     api.registerTool((toolContext) => ({
       name: "cosign_request",
       label: "Request Safe co-signature",
@@ -948,8 +979,8 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         const abbrSemantic = semantic.map((l) => (l === exactLine
           ? `Calldata: ${sum.decoded.label}${cardAbbrState.abbrArgs}${cardAbbrState.hasSelector ? ` [sel ${sum.decoded.selector}]` : ""}`
           : l));
-        const abbrDecode = `Decode: ${cardDecodeAbbr?.() ?? (sum.decodeComplete ? "complete (~ abbreviated)" : "INCOMPLETE")}`;
-        const exactDecode = `Decode: ${cardDecodeExact?.() ?? (sum.decodeComplete ? "complete ✓" : "INCOMPLETE")}`;
+        const abbrDecode = `Decode: ${cardDecodeAbbr?.() ?? (sum.decodeComplete ? "complete (~ abbreviated)" : "INCOMPLETE — see detail")}`;
+        const exactDecode = `Decode: ${cardDecodeExact?.() ?? (sum.decodeComplete ? "complete ✓" : "INCOMPLETE — see detail")}`;
         // The exact attempt would render the full args string; when it contains
         // any 20+ digit value the mandatory set overflows (verified: 78-digit
         // max-approval = 585 > 512), so the abbreviated set + downgraded
@@ -973,21 +1004,23 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
       // Compact identity lines: full-length addresses/IDs overflow the 512
       // budget on flag-heavy cards (MultiSend = 4 warnings). head+tail with a
       // truthful length note; full values always recoverable from the digest.
-      const shortAddr = (a) => `${a.slice(0, 8)}…${a.slice(-4)}`;
+      // Option C: identity identifiers are NEVER abbreviated on the card
+      // (CWE-451 remediation). Long values (full request id, raw calldata,
+      // inner-call decode) live in the cosign_detail tool output instead.
       const mandatory = [
         `Action: ${sum.operation ?? "CALL"}`,
-        `To: ${shortAddr(t.to)}`,
+        `To: ${t.to}`,
         `Value: ${formatValueCompact(t.value)}`,
-        `Safe: ${shortAddr(v.safeAddress)}`,
+        `Safe: ${v.safeAddress}`,
         `Network: ${NETWORKS[v.network].label}`,
-        `Tx: ${v.safeTxHash.slice(0, 10)}…${v.safeTxHash.slice(-8)} (${v.safeTxHash.length - 2}c)`,
+        `Tx: ${v.safeTxHash}`,
         `Nonce: ${t.nonce ?? "?"}`,
-        `Request: ${r.requestId.slice(0, 8)}…`,
         ...semanticBlock,
-        `Approve = co-sign+submit only; fresh tap each tx.`,
+        `Approve = co-sign+submit; fresh tap each tx.`,
       ];
       const optional = [];
-      optional.push(`Co-signer: ${shortAddr(v.cosigner)} (${signerMode()})`);
+      optional.push(`Detail: run cosign_detail for request ${r.requestId.slice(0, 8)}…`);
+      optional.push(`Co-signer: ${v.cosigner} (${signerMode()})`);
       const text = budgetCard(mandatory, optional);
       return text;
     }

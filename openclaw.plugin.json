@@ -10,6 +10,7 @@
       "cosign_status",
       "cosign_cancel",
       "cosign_signer_info",
+      "cosign_detail",
       "cosign_execute"
     ]
   },
