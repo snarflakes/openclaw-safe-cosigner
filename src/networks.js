@@ -5,6 +5,11 @@
  * We NEVER probe arbitrary endpoints from transaction metadata (untrusted).
  */
 export const NETWORKS = {
+  robinhood: {
+    chainId: 4663n,
+    label: "Robinhood Chain",
+    txService: "https://api.safe.global/tx-service/robinhood",
+  },
   base: {
     chainId: 8453n,
     label: "Base",

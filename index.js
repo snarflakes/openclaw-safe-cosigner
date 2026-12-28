@@ -54,7 +54,7 @@ export default definePluginEntry({
     const rpcUrl = (network) =>
       rpcOverrides[network] ||
       process.env[`COSIGN_RPC_${network.toUpperCase()}`] ||
-      { base: "https://mainnet.base.org", sepolia: "https://rpc.sepolia.org", mainnet: "https://eth.llamarpc.com" }[network];
+      { base: "https://mainnet.base.org", sepolia: "https://rpc.sepolia.org", mainnet: "https://eth.llamarpc.com", robinhood: "https://rpc.mainnet.chain.robinhood.com" }[network];
 
     // ---- signer ----
     let realAdapter = null;
