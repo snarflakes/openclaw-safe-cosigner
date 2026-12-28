@@ -183,8 +183,9 @@ export default definePluginEntry({
       name: "cosign_detail",
       description: "Full unabbreviated detail for a co-sign request: identity, decode, flags. Code-generated from validated fields.",
       parameters: { type: "object", properties: { requestId: { type: "string", description: "request id from the approval card" } }, required: ["requestId"] },
-      execute: async (toolParams) => {
-        const rid = String(toolParams.requestId ?? "");
+      async execute(_toolCallId, params) {
+        guardAgent(toolContext);
+        const rid = String(params?.requestId ?? "");
         const r = stateStore.get(rid);
         if (!r) return fail(`Unknown request ${rid.slice(0, 10)}`);
         const v = r.validated ?? r.validation ?? {};
@@ -671,11 +672,57 @@ export default definePluginEntry({
       if (String(proposal.safe).toLowerCase() !== String(v.safeAddress).toLowerCase()) {
         throw failDefinite("service safe address differs from validated record");
       }
-      const confirmers = (proposal.confirmations ?? []).map((c) => String(c.owner).toLowerCase());
       const cosigner = String(v.cosigner).toLowerCase();
-      const external = confirmers.filter((a) => (v.otherOwners ?? []).map((o) => o.toLowerCase()).includes(a));
-      if (external.length === 0) {
-        throw failDefinite("no valid prior confirmation from another owner");
+      const otherOwners = (v.otherOwners ?? []).map((o) => o.toLowerCase());
+      // CWE-345 remediation: prior-owner confirmations are cryptographically
+      // verified against the EIP-712 SafeTx digest, not taken from the
+      // service's owner list. At least one external owner must yield an
+      // ECDSA recovery matching its claimed owner. Contract signatures and
+      // approved-hash entries cannot be ECDSA-verified client-side; they are
+      // counted as unverifiable (fail-closed: at least one VERIFIED
+      // confirmation required).
+      const txForDigest = v.tx ?? {};
+      const digestDomain = { verifyingContract: v.safeAddress, chainId: Number(v.chainId) };
+      const safeTxTyped = {
+        SafeTx: [
+          { name: "to", type: "address" },
+          { name: "value", type: "uint256" },
+          { name: "data", type: "bytes" },
+          { name: "operation", type: "uint8" },
+          { name: "safeTxGas", type: "uint256" },
+          { name: "baseGas", type: "uint256" },
+          { name: "gasPrice", type: "uint256" },
+          { name: "gasToken", type: "address" },
+          { name: "refundReceiver", type: "address" },
+          { name: "nonce", type: "uint256" },
+        ],
+      };
+      let verifiedConfirmation = null;
+      for (const c of proposal.confirmations ?? []) {
+        const owner = String(c.owner).toLowerCase();
+        if (!otherOwners.includes(owner)) continue;
+        const sig = String(c.signature ?? "");
+        // ECDSA EOA signature: r||s||v (65 bytes) — recover and compare.
+        if (/^0x[0-9a-fA-F]{130}$/.test(sig)) {
+          try {
+            const recovered = ethers.verifyTypedData(digestDomain, safeTxTyped, {
+              to: txForDigest.to,
+              value: txForDigest.value ?? "0",
+              data: txForDigest.data ?? "0x",
+              operation: txForDigest.operation ?? 0,
+              safeTxGas: txForDigest.safeTxGas ?? "0",
+              baseGas: txForDigest.baseGas ?? "0",
+              gasPrice: txForDigest.gasPrice ?? "0",
+              gasToken: txForDigest.gasToken ?? ethers.ZeroAddress,
+              refundReceiver: txForDigest.refundReceiver ?? ethers.ZeroAddress,
+              nonce: txForDigest.nonce ?? 0,
+            }, sig).toLowerCase();
+            if (recovered === owner) { verifiedConfirmation = owner; break; }
+          } catch { /* malformed sig — treated as unverified */ }
+        }
+      }
+      if (!verifiedConfirmation) {
+        throw failDefinite("no cryptographically verified prior confirmation from another owner (CWE-345)");
       }
       try {
         const provider = new ethers.JsonRpcProvider(rpcUrl(request.network));
