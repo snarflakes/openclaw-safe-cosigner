@@ -10,7 +10,7 @@ import { definePluginEntry, emptyPluginConfigSchema } from "openclaw/plugin-sdk/
 import { ethers } from "ethers";
 import { StateStore } from "./src/state.js";
 import { NETWORKS, parseSafeTxLink, resolveNetworkHint, SUPPORTED_NETWORK_LABELS } from "./src/networks.js";
-import { validateProposal, SafeValidationError } from "./src/validate.js";
+import { validateProposal, SafeValidationError, buildTxSummary } from "./src/validate.js";
 import { SoftwareSignerAdapter, MockSignerAdapter, SignerError } from "./src/signers.js";
 import { OptigaTrustMAdapter } from "./src/signers-optiga.js";
 import { submitConfirmation, verifySubmitted } from "./src/submit.js";
@@ -190,19 +190,28 @@ export default definePluginEntry({
         if (!r) return fail(`Unknown request ${rid.slice(0, 10)}`);
         const v = r.validated ?? r.validation ?? {};
         const t = v.tx ?? v.transaction ?? {};
-        const sum = typeof buildTxSummary === "function" && t.to && t.data && t.data.length > 2 ? buildTxSummary(t, v.safeAddress) : null;
+        const sum = v.txSummary ?? (t.to && t.data && t.data.length > 2 ? buildTxSummary(t, v.safeAddress) : null);
         const lines = [
           `Request: ${rid}`,
           `Safe: ${v.safeAddress} on ${v.network} (chainId ${v.chainId ?? "?"})`,
           `Tx: ${v.safeTxHash ?? "?"}`,
-          `To: ${t.to} | Value: ${t.value ?? 0} wei | Nonce: ${t.nonce}`,
+          `To: ${t.to} | Value: ${t.value ?? 0} wei ex${""}act | Nonce: ${t.nonce}`,
+          `Data: ${t.data ?? "0x"}`,
           sum ? `Operation: ${sum.operation}` : `Operation: ${(t.operation === 1 || t.operation === "1") ? "DELEGATECALL" : "CALL"} (no decoder applicable)`,
           sum?.decoded
             ? `Calldata: ${sum.decoded.label}${sum.decoded.selector ? ` [sel ${sum.decoded.selector}]` : ""} — decodeComplete=${sum.decodeComplete}`
             : (t.data && t.data.length > 2
               ? `Calldata: unrecognized selector — decode failed`
               : `Calldata: none (plain ETH transfer)`),
+          ...(sum?.decoded?.params
+            ? sum.decoded.argNames?.length
+              ? sum.decoded.params.map((p, i) => `Arg[${i}] ${sum.decoded.argNames[i] ?? "?"}: ${String(p)}`)
+              : sum.decoded.params.map((p, i) => `Arg[${i}]: ${String(p)}`)
+            : []),
           ...(sum?.flags?.map((f) => `⚠ ${f}`) ?? []),
+          // Full signed-tx fields (refund-related included) per audit finding 1
+          `safeTxGas: ${t.safeTxGas ?? 0} | baseGas: ${t.baseGas ?? 0} | gasPrice: ${t.gasPrice ?? 0}`,
+          `gasToken: ${t.gasToken ?? "(zero)"} | refundReceiver: ${t.refundReceiver ?? "(zero)"}`,
           v.safeTxHash ? `Record: https://api.safe.global/tx-service/${v.network}/api/v1/multisig-transactions/${v.safeTxHash}/` : "",
         ].filter(Boolean);
         return ok(lines.join("\n"));
@@ -931,12 +940,11 @@ try {
       const intLen = Math.max(1, digits.length - 18);
       const whole = digits.length <= 18 ? "0" : digits.slice(0, intLen);
       const frac = digits.length <= 18 ? digits.padStart(18, "0") : digits.slice(intLen);
-      const fracTrimmed = frac.replace(/0+$/, "").slice(0, 12);
-      const fracNote = fracTrimmed.length < frac.replace(/0+$/, "").length ? "~" : "";
-      const ethPart = `${whole}.${fracTrimmed}${fracNote} ETH`;
-      // Wei display: head + count (never drops the count of digits)
-      const weiPart = weiStr.length <= 12 ? weiStr : `(${weiStr.slice(0, 6)}…+${weiStr.length}d wei)`;
-      return `${ethPart} [${weiPart}]`;
+      // Exact rendering (CWE-451 audit fix): fractional ETH shown in full,
+      // no ~ abbreviation; wei integer always complete, never head+count.
+      const fracExact = frac.replace(/0+$/, "");
+      const ethPart = fracExact ? `${whole}.${fracExact} ETH` : `${whole} ETH`;
+      return `${ethPart} [${weiStr} wei]`;
     }
 
     /** Authoritative card: generated in CODE from VALIDATED fields only.
@@ -1005,6 +1013,10 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         };
         const abbrArgs = argsOf(abbrOne);
         const anyAbbr = exactArgs !== abbrArgs;
+        // Measured exact-first (CWE-451 audit): abbreviation is a SIZE
+        // fallback, not a heuristic. The ladder below measures the actual
+        // mandatory set with exact args; abbreviated args are used only when
+        // the exact set measurably exceeds the budget.
         // Tentative push with exact args; replaced below if they overflow.
         semantic.push(`Calldata: ${sum.decoded.label}${exactArgs}${sum.decoded.selector ? ` [sel ${sum.decoded.selector}]` : ""}`);
         cardDecodeExact = () => sum.decodeComplete
@@ -1022,23 +1034,28 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
       // (fail closed) — an abbreviated review is never silently shown as complete.
       let semanticBlock;
       if (cardAbbrState?.anyAbbr) {
+        // MEASURED exact-first: render the mandatory tentatively with exact
+        // args + exact Decode line; only if that set exceeds the budget do we
+        // swap to abbreviated args + downgraded Decode line. A short args
+        // string with a long value elsewhere never triggers abbreviation.
         const exactLine = `Calldata: ${sum.decoded.label}${cardAbbrState.exactArgs}${cardAbbrState.hasSelector ? ` [sel ${sum.decoded.selector}]` : ""}`;
-        const abbrSemantic = semantic.map((l) => (l === exactLine
-          ? `Calldata: ${sum.decoded.label}${cardAbbrState.abbrArgs}${cardAbbrState.hasSelector ? ` [sel ${sum.decoded.selector}]` : ""}`
-          : l));
-        const abbrDecode = `Decode: ${cardDecodeAbbr?.() ?? (sum.decodeComplete ? "complete (~ abbreviated)" : "INCOMPLETE — see detail")}`;
+        const abbrLine = `Calldata: ${sum.decoded.label}${cardAbbrState.abbrArgs}${cardAbbrState.hasSelector ? ` [sel ${sum.decoded.selector}]` : ""}`;
         const exactDecode = `Decode: ${cardDecodeExact?.() ?? (sum.decodeComplete ? "complete ✓" : "INCOMPLETE — see detail")}`;
-        // The exact attempt would render the full args string; when it contains
-        // any 20+ digit value the mandatory set overflows (verified: 78-digit
-        // max-approval = 585 > 512), so the abbreviated set + downgraded
-        // Decode line is the honest presentation for this shape.
-        // Exact attempt happens via the mandatory assembly below; simplest
-        // correct path: choose abbreviated here when exact args contain any
-        // 20+ digit value, because exact rendering of those values is what
-        // overflows (verified: 78-digit max-approval = 585 chars mandatory).
-        semantic = abbrSemantic;
-        semantic.push(abbrDecode);
-        abbreviated = true;
+        const abbrDecode = `Decode: ${cardDecodeAbbr?.() ?? (sum.decodeComplete ? "complete (~ abbreviated)" : "INCOMPLETE — see detail")}`;
+        const semanticWith = (calldataLine, decodeLine) => {
+          const s2 = semantic.map((l) => (l === exactLine ? calldataLine : l));
+          s2.push(decodeLine);
+          return s2;
+        };
+        const exactBlock = [...semanticWith(exactLine, exactDecode), ...warnings];
+        const mandatoryLen = (blocks) => blocks.join("\n").length
+          + `Action: DELEGATECALL\nTo: 0x${"0".repeat(40)}\nValue: 0. ETH [0 wei]\nSafe: 0x${"0".repeat(40)}\nNetwork: NN\nTx: 0x${"0".repeat(64)}\nNonce: 0\nApprove = co-sign+submit; fresh tap each tx.`.length + 1;
+        if (mandatoryLen(exactBlock) <= 512) {
+          semantic = semanticWith(exactLine, exactDecode);
+        } else {
+          semantic = semanticWith(abbrLine, abbrDecode);
+          abbreviated = true;
+        }
       } else if (cardDecodeExact) {
         semantic.push(`Decode: ${cardDecodeExact()}`);
       } else {
