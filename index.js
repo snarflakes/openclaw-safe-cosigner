@@ -919,9 +919,11 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
         const exactArgs = argsOf((p) => String(p));
         const abbrOne = (p) => {
           const str = String(p);
-          return /^\d{20,}$/.test(str)
-            ? `${str.slice(0, 10)}…${str.slice(-4)}+${str.length}d${ABBR}`
-            : str;
+          if (/^\d{20,}$/.test(str)) return `${str.slice(0, 10)}…${str.slice(-4)}+${str.length}d${ABBR}`;
+          // Long non-numeric strings (MultiSend transaction bytes, etc.):
+          // same exactness discipline — head+tail+truthful length+~ marker.
+          if (str.length > 24) return `${str.slice(0, 10)}…${str.slice(-4)}+${str.length}c${ABBR}`;
+          return str;
         };
         const abbrArgs = argsOf(abbrOne);
         const anyAbbr = exactArgs !== abbrArgs;
@@ -968,20 +970,24 @@ const CARD_MAX_CHARS = CARD_DISPLAY_LIMIT; // fail-closed boundary identical to 
       }
       semanticBlock = [...semantic, ...warnings];
       // Mandatory set = identity + semantics + warnings. Optional = signer/boilerplate.
+      // Compact identity lines: full-length addresses/IDs overflow the 512
+      // budget on flag-heavy cards (MultiSend = 4 warnings). head+tail with a
+      // truthful length note; full values always recoverable from the digest.
+      const shortAddr = (a) => `${a.slice(0, 8)}…${a.slice(-4)}`;
       const mandatory = [
         `Action: ${sum.operation ?? "CALL"}`,
-        `To: ${t.to}`,
+        `To: ${shortAddr(t.to)}`,
         `Value: ${formatValueCompact(t.value)}`,
-        `Safe: ${v.safeAddress}`,
+        `Safe: ${shortAddr(v.safeAddress)}`,
         `Network: ${NETWORKS[v.network].label}`,
-        `Tx: ${v.safeTxHash.slice(0, 12)}…${v.safeTxHash.slice(-10)} (${v.safeTxHash.length}c)`,
+        `Tx: ${v.safeTxHash.slice(0, 10)}…${v.safeTxHash.slice(-8)} (${v.safeTxHash.length - 2}c)`,
         `Nonce: ${t.nonce ?? "?"}`,
-        `Request: ${r.requestId}`,
+        `Request: ${r.requestId.slice(0, 8)}…`,
         ...semanticBlock,
-        `Approve = co-sign+submit (not execution); fresh per tap.`,
+        `Approve = co-sign+submit only; fresh tap each tx.`,
       ];
       const optional = [];
-      optional.push(`Co-signer: ${v.cosigner} (${signerMode()} signer)`);
+      optional.push(`Co-signer: ${shortAddr(v.cosigner)} (${signerMode()})`);
       const text = budgetCard(mandatory, optional);
       return text;
     }
