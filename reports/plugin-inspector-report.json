@@ -564,8 +564,8 @@
         {
           "name": "before_tool_call",
           "file": "index.js",
-          "line": 513,
-          "ref": "index.js:513"
+          "line": 522,
+          "ref": "index.js:522"
         }
       ],
       "registrations": [
@@ -588,32 +588,32 @@
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 211,
-          "ref": "index.js:211"
+          "line": 220,
+          "ref": "index.js:220"
         },
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 366,
-          "ref": "index.js:366"
+          "line": 375,
+          "ref": "index.js:375"
         },
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 385,
-          "ref": "index.js:385"
+          "line": 394,
+          "ref": "index.js:394"
         },
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 415,
-          "ref": "index.js:415"
+          "line": 424,
+          "ref": "index.js:424"
         },
         {
           "name": "registerTool",
           "file": "index.js",
-          "line": 444,
-          "ref": "index.js:444"
+          "line": 453,
+          "ref": "index.js:453"
         }
       ],
       "manifestContracts": [
@@ -639,7 +639,7 @@
           "path": "openclaw.plugin.json",
           "id": "cosign-gate",
           "name": "OpenClaw Safe Co-Signer",
-          "version": "0.2.11",
+          "version": "0.2.12",
           "keys": [
             "categories",
             "configSchema",
@@ -662,7 +662,7 @@
       "package": {
         "path": "package.json",
         "name": "openclaw-safe-cosigner",
-        "version": "0.2.11",
+        "version": "0.2.12",
         "type": "module",
         "main": "index.js",
         "npmPack": {
@@ -709,7 +709,7 @@
         {
           "path": "package.json",
           "name": "openclaw-safe-cosigner",
-          "version": "0.2.11",
+          "version": "0.2.12",
           "type": "module",
           "main": "index.js",
           "npmPack": {
@@ -808,7 +808,7 @@
       "evidence": [
         "package.json",
         "openclaw-safe-cosigner",
-        "version:0.2.11"
+        "version:0.2.12"
       ]
     },
     {
